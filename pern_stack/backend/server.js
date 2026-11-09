@@ -6,7 +6,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import productRoutes from "./routes/productRoutes.js";
 import { sql } from "./config/db.js";
-import { exec } from "child_process";
+import { checkSchema, syncIfStale } from "./services/dexcomSync.js";
 
 dotenv.config();
 
@@ -43,9 +43,22 @@ async function initDB() {
             id SERIAL PRIMARY KEY,
             value INTEGER NOT NULL,
             trend_description TEXT NOT NULL,
-            timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
         `;
+
+        // Only add the unique index here on a table that's already been migrated;
+        // older tables need backend/migrations/001_dedupe_and_timestamptz.js first.
+        const [col] = await sql`
+            SELECT data_type FROM information_schema.columns
+            WHERE table_name = 'glucose_readings' AND column_name = 'timestamp'
+        `;
+        if (col.data_type === "timestamp with time zone") {
+            await sql`
+                CREATE UNIQUE INDEX IF NOT EXISTS glucose_readings_timestamp_key
+                ON glucose_readings (timestamp)
+            `;
+        }
 
         console.log("Database initialized successfully");
     } catch (error) {
@@ -53,18 +66,17 @@ async function initDB() {
     }
 }
 
-initDB().then(() => {
-    // 🔥 Run the Python script on startup
-    exec("python3 backend/background/glucose_test.py", (error, stdout, stderr) => {
-        if (error) {
-            console.error("❌ Error running Python script:", error.message);
-            return;
-        }
-        if (stderr) {
-            console.warn("⚠️ Python stderr:", stderr);
-        }
-        console.log("✅ Python stdout:", stdout);
+initDB().then(async () => {
+    // Dexcom sync is disabled until the table has timezone-aware, unique timestamps
+    const schemaReady = await checkSchema().catch((error) => {
+        console.error("❌ Schema check failed:", error.message);
+        return false;
     });
+
+    // Catch up on readings missed since the last sync (up to 24 hours)
+    if (schemaReady) {
+        syncIfStale().catch((error) => console.error("❌ Startup Dexcom sync failed:", error.message));
+    }
 
     // Start the server
     app.listen(PORT, () => {
@@ -108,15 +120,24 @@ app.post("/insert-24h-glucose", async (req, res) => {
         return res.status(400).send("Expected an array of readings.");
     }
 
+    if (readings.length === 0) {
+        return res.send("Inserted 0 new glucose readings (0 already stored).");
+    }
+
     try {
-        for (const reading of readings) {
-            await sql`
+        // One round trip; readings that are already stored are skipped
+        const results = await sql.transaction(
+            readings.map((reading) => sql`
                 INSERT INTO glucose_readings (value, trend_description, timestamp)
                 VALUES (${reading.value}, ${reading.trend_description}, ${reading.timestamp})
-            `;
-        }
-        console.log(`💾 Inserted ${readings.length} readings into DB.`);
-        res.send(`Inserted ${readings.length} glucose readings.`);
+                ON CONFLICT DO NOTHING
+                RETURNING id
+            `)
+        );
+        const inserted = results.filter((rows) => rows.length > 0).length;
+        const skipped = readings.length - inserted;
+        console.log(`💾 Inserted ${inserted} new readings into DB (${skipped} already stored).`);
+        res.send(`Inserted ${inserted} new glucose readings (${skipped} already stored).`);
     } catch (err) {
         console.error("❌ Failed inserting:", err);
         res.status(500).send("Insert failed.");

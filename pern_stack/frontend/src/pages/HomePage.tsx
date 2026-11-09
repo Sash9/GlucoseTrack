@@ -1,29 +1,55 @@
 import { useEffect } from "react"
-import { RefreshCw, RefreshCwIcon } from "lucide-react"
+import { RefreshCwIcon } from "lucide-react"
 import { GlucoseStats } from "@/components/GlucoseStats.js";
 
 // @ts-ignore
 import { useGlucose } from "../store/useGlucose.js";
 
+// Dexcom records a new reading every 5 minutes
+const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+
 function HomePage() {
 
-  const {glucose, loading, error, fetchGlucose} = useGlucose()
+  const {glucose, loading, refreshing, error, lastChecked, syncGlucose} = useGlucose()
 
   useEffect(() => {
-    fetchGlucose()
-  },[fetchGlucose])
+    syncGlucose();
 
-  console.log("glucose",glucose);
+    // Refresh every 5 minutes, even while the window is covered or in the
+    // background (the backend skips Dexcom if the newest reading is still fresh)
+    const intervalId = setInterval(syncGlucose, REFRESH_INTERVAL_MS);
+
+    // Also refresh right away when coming back to the tab
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") syncGlucose();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [syncGlucose])
 
   const latest = Array.isArray(glucose) ? glucose[0] : undefined;
 
   return (
     <main className="max-w-6xl mx-auto px-4 py-8">
-      <div className="flex justify-between items-center mb-8">
+      <div className="flex items-center gap-3 mb-8">
 
-      <button className="btn btn-ghost btn-circle" onClick={fetchGlucose}>
-        <RefreshCwIcon className="size-5" />
+      <button
+        className="btn btn-ghost btn-circle disabled:opacity-50"
+        onClick={syncGlucose}
+        disabled={refreshing}
+        title="Refresh"
+      >
+        <RefreshCwIcon className={`size-5 ${refreshing ? "animate-spin" : ""}`} />
       </button>
+      {lastChecked && (
+        <span className="text-sm text-muted-foreground">
+          Last checked {lastChecked.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}
+        </span>
+      )}
       </div>
 
       {error && <div className="alert alert-error mb-8">{error}</div>}
