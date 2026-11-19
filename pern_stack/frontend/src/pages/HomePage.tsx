@@ -34,45 +34,51 @@ function HomePage() {
   const latest = Array.isArray(glucose) ? glucose[0] : undefined;
 
   return (
-    <main className="max-w-6xl mx-auto px-4 py-8">
-      <div className="flex items-center gap-3 mb-8">
+    <main className="mx-auto max-w-3xl px-5 pb-16 pt-8 sm:pt-12">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <h1 className="font-display text-4xl font-extrabold tracking-tight text-glu-ink sm:text-5xl">
+          Current glucose
+        </h1>
+        <button
+          type="button"
+          onClick={syncGlucose}
+          disabled={refreshing}
+          className="group -ml-3 flex items-center sm:-mr-3 sm:ml-0 gap-2 rounded-full px-3 py-1.5 text-sm text-glu-muted transition-colors hover:bg-glu-band hover:text-glu-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-glu-frame disabled:cursor-wait"
+          aria-label="Refresh glucose reading"
+        >
+          <RefreshCwIcon
+            className={`size-4 transition-transform motion-reduce:animate-none ${refreshing ? "animate-spin" : "group-hover:rotate-45"}`}
+            aria-hidden="true"
+          />
+          <span aria-live="polite">
+            {refreshing
+              ? "Checking…"
+              : lastChecked
+                ? `Last checked ${lastChecked.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}`
+                : "Refresh"}
+          </span>
+        </button>
+      </div>
 
-      <button
-        className="btn btn-ghost btn-circle disabled:opacity-50"
-        onClick={syncGlucose}
-        disabled={refreshing}
-        title="Refresh"
-      >
-        <RefreshCwIcon className={`size-5 ${refreshing ? "animate-spin" : ""}`} />
-      </button>
-      {lastChecked && (
-        <span className="text-sm text-muted-foreground">
-          Last checked {lastChecked.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}
-        </span>
+      {error && (
+        <div role="alert" className="mb-5 rounded-xl border border-glu-low/30 bg-glu-low/5 px-4 py-3 text-sm text-glu-low">
+          {error}
+        </div>
       )}
-      </div>
 
-      {error && <div className="alert alert-error mb-8">{error}</div>}
-
-      
-
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {loading ? (
-          <div className="flex justify-center items-center h-64">
-            <div className="loading loading-spinner loading-lg" />
-          </div>
-        ) : latest ? (
-          <GlucoseStats glucose={latest} />
-        ) : (
-          <div className="h-64 flex items-center justify-center">No data yet</div>
-        )}
-      </div>
-
-
-      
-
-
-
+      {loading ? (
+        <div className="flex h-72 items-center justify-center gap-3 rounded-2xl border-[1.5px] border-glu-rule bg-white text-glu-muted">
+          <RefreshCwIcon className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          Getting your latest reading…
+        </div>
+      ) : latest ? (
+        <GlucoseStats glucose={latest} />
+      ) : (
+        <div className="flex h-72 flex-col items-center justify-center gap-1 rounded-2xl border-[1.5px] border-glu-rule bg-white text-center">
+          <p className="font-medium text-glu-ink">No readings yet</p>
+          <p className="text-sm text-glu-muted">Readings appear here once the backend syncs with Dexcom.</p>
+        </div>
+      )}
     </main>
   );
 }

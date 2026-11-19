@@ -8,7 +8,7 @@ import { Routes, Route} from "react-router-dom";
 
 function App() {
   return (
-    <div>
+    <div className="min-h-screen bg-glu-page font-sans text-glu-ink antialiased">
       <NavBar />
       <Routes>
         <Route path="/" element={<HomePage />} />
