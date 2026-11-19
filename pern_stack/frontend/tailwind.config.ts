@@ -18,7 +18,22 @@ module.exports = {
   		}
   	},
   	extend: {
+  		fontFamily: {
+  			sans: ['"Bricolage Grotesque"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+  			display: ['"Bricolage Grotesque"', 'ui-sans-serif', 'system-ui', 'sans-serif']
+  		},
   		colors: {
+  			glu: {
+  				page: '#F2F5F3',
+  				ink: '#15241C',
+  				muted: '#5F7268',
+  				rule: '#DDE5E0',
+  				frame: '#2E6A4C',
+  				band: '#E4EFE7',
+  				ok: '#3B9157',
+  				high: '#B26B12',
+  				low: '#C0392B'
+  			},
   			border: 'hsl(var(--border))',
   			input: 'hsl(var(--input))',
   			ring: 'hsl(var(--ring))',
